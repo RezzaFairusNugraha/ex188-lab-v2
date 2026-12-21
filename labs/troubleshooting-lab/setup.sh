@@ -47,6 +47,7 @@ registry_push_image "localhost/quotes-v2:1.0" "redhattraining/quotes-v2:1.0"
 
 # Broken nginx.conf inside image AND staged in WORK (wrong upstream port 9999 for v2)
 cat > "${WORK}/nginx.conf" <<'EOF'
+pid /tmp/nginx.pid;
 worker_processes 1;
 events { worker_connections 1024; }
 http {

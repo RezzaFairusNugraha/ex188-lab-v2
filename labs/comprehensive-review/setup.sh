@@ -109,6 +109,7 @@ cat > "${WORK}/beeper-ui/src/index.html" <<'EOF'
 EOF
 
 cat > "${WORK}/beeper-ui/nginx.conf" <<'EOF'
+pid /tmp/nginx.pid;
 worker_processes 1;
 events { worker_connections 1024; }
 http {

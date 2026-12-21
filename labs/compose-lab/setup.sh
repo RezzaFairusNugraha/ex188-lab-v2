@@ -82,6 +82,7 @@ EOF
 podman build -q -t localhost/podman-quotesapi-compose:1.0 "${SOL}/api" >/dev/null
 
 cat > "${SOL}/ui/nginx.conf" <<'EOF'
+pid /tmp/nginx.pid;
 worker_processes 1;
 events { worker_connections 1024; }
 http {

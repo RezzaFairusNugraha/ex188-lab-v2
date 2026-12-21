@@ -82,6 +82,7 @@ podman build -q -t localhost/podman-urlshortener-backend:1.0 "${SOL}/backend" >/
 
 # 3. Build NGINX frontend reverse proxy -> persisting-backend:8080
 cat > "${SOL}/frontend/nginx.conf" <<'EOF'
+pid /tmp/nginx.pid;
 worker_processes 1;
 events { worker_connections 1024; }
 http {
