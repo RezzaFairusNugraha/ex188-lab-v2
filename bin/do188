@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# DO188-style Practice CLI for ex188-lab-v2
+set -euo pipefail
+
+SOURCE_PATH="${BASH_SOURCE[0]}"
+while [[ -L "${SOURCE_PATH}" ]]; do
+    DIR="$(cd -P "$(dirname "${SOURCE_PATH}")" && pwd)"
+    SOURCE_PATH="$(readlink "${SOURCE_PATH}")"
+    [[ "${SOURCE_PATH}" != /* ]] && SOURCE_PATH="${DIR}/${SOURCE_PATH}"
+done
+BIN_DIR="$(cd -P "$(dirname "${SOURCE_PATH}")" && pwd)"
+ROOT_DIR="$(cd "${BIN_DIR}/.." && pwd)"
+
+source "${ROOT_DIR}/lib/common.sh"
+
+usage() {
+    cat <<EOF
+${C_BOLD}do188${C_RESET} — Red Hat DO188 / EX188 Practice Lab v2
+
+${C_BOLD}Usage:${C_RESET}
+  do188 list                  List all available labs
+  do188 start <lab>           Prepare lab workspace and show instructions
+  do188 watch <lab>           Continuously evaluate lab objectives every 3s (DO188 style)
+  do188 grade <lab>           Run a single evaluation pass
+  do188 finish <lab> [--force] Grade and clean up lab resources
+  do188 hint <lab> [1|2|3]    Show progressive hints
+  do188 solution <lab>        Show full reference solution
+  do188 reset <lab>           Clean up lab resources without grading
+  do188 info                  Show current active lab instructions
+EOF
+}
+
+cmd_list() {
+    log_header "Available DO188-Style Labs"
+    local d name title
+    for d in $(list_lab_dirs); do
+        name="$(basename "${d}")"
+        title="$(head -n 1 "${d}/instructions.md" 2>/dev/null | sed 's/^# *//')"
+        printf '  %-24s %s\n' "${C_CYAN}${name}${C_RESET}" "${title}"
+    done
+    printf '\nRun: %sdo188 start <lab-name>%s\n' "${C_BOLD}" "${C_RESET}"
+}
+
+cmd_start() {
+    local lab_name="${1:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 start <lab>"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'. Run 'do188 list'."
+
+    ensure_do188_dirs
+    printf '%s\n' "${lab_name}" > "$(do188_state_dir)/current"
+
+    log_header "Starting Lab: ${lab_name}"
+    bash "${lab_dir}/setup.sh"
+    hr
+    cat "${lab_dir}/instructions.md"
+    hr
+    printf '%sTip:%s Run %sdo188 watch %s%s in another terminal for live DO188-style evaluation,\n' \
+        "${C_YELLOW}${C_BOLD}" "${C_RESET}" "${C_BOLD}" "${lab_name}" "${C_RESET}"
+    printf '     or %sdo188 finish %s%s when done!\n' "${C_BOLD}" "${lab_name}" "${C_RESET}"
+}
+
+cmd_grade() {
+    local lab_name="${1:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 grade <lab>"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    bash "${lab_dir}/grade.sh"
+}
+
+cmd_watch() {
+    local lab_name="${1:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 watch <lab>"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    export DO188_WATCH=1
+    while true; do
+        clear 2>/dev/null || true
+        if bash "${lab_dir}/grade.sh"; then
+            printf '\n%sAll objectives satisfied! Run: cd ~ && do188 finish %s%s\n' \
+                "${C_GREEN}${C_BOLD}" "${lab_name}" "${C_RESET}"
+            break
+        fi
+        printf '\n%sRefreshing in 3s... (Press Ctrl+C to stop)%s\n' "${C_DIM}" "${C_RESET}"
+        sleep 3
+    done
+}
+
+cmd_finish() {
+    local lab_name="${1:-}"
+    local force="${2:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 finish <lab> [--force]"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+
+    if [[ "${force}" == "--force" ]]; then
+        log_warn "Force-cleaning lab '${lab_name}'..."
+        bash "${lab_dir}/reset.sh"
+        return 0
+    fi
+
+    if bash "${lab_dir}/grade.sh"; then
+        log_info "Cleaning up '${lab_name}' resources so next exercise starts clean..."
+        bash "${lab_dir}/reset.sh"
+        log_ok "Lab '${lab_name}' finished cleanly!"
+    else
+        die "Some objectives are not passing yet. Fix them or run 'do188 finish ${lab_name} --force'."
+    fi
+}
+
+cmd_reset() {
+    local lab_name="${1:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 reset <lab>"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    log_info "Resetting lab '${lab_name}'..."
+    bash "${lab_dir}/reset.sh"
+    log_ok "Lab '${lab_name}' reset."
+}
+
+cmd_hint() {
+    local lab_name="${1:-}"
+    local level="${2:-1}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 hint <lab> [1|2|3]"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    log_header "Hints — ${lab_name} (Level ${level})"
+    awk -v lvl="${level}" '
+        /^## Level / { cur = $3 + 0 }
+        cur <= lvl { print }
+    ' "${lab_dir}/hints.md"
+}
+
+cmd_solution() {
+    local lab_name="${1:-}"
+    [[ -n "${lab_name}" ]] || die "Usage: do188 solution <lab>"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    log_header "Solution — ${lab_name}"
+    cat "${lab_dir}/solution.md"
+}
+
+cmd_info() {
+    local cur_file
+    cur_file="$(do188_state_dir)/current"
+    [[ -f "${cur_file}" ]] || die "No active lab yet. Run 'do188 start <lab>'."
+    local lab_name
+    lab_name="$(cat "${cur_file}")"
+    local lab_dir
+    lab_dir="$(resolve_lab_dir "${lab_name}")" || die "Unknown lab '${lab_name}'."
+    cat "${lab_dir}/instructions.md"
+}
+
+main() {
+    local cmd="${1:-help}"
+    shift || true
+    case "${cmd}" in
+        list) cmd_list ;;
+        start) cmd_start "$@" ;;
+        grade) cmd_grade "$@" ;;
+        watch) cmd_watch "$@" ;;
+        finish) cmd_finish "$@" ;;
+        reset) cmd_reset "$@" ;;
+        hint) cmd_hint "$@" ;;
+        solution) cmd_solution "$@" ;;
+        info) cmd_info ;;
+        help|-h|--help) usage ;;
+        *) die "Unknown command '${cmd}'. Run 'do188 help'." ;;
+    esac
+}
+
+main "$@"
