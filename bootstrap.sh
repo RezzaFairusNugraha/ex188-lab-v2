@@ -40,10 +40,12 @@ fi
 run_privileged chmod +x "${INSTALL_DIR}/bin/do188" "${INSTALL_DIR}/bootstrap.sh"
 run_privileged find "${INSTALL_DIR}/labs" "${INSTALL_DIR}/lib" -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
 run_privileged ln -sf "${INSTALL_DIR}/bin/do188" /usr/local/bin/do188
+run_privileged ln -sf "${INSTALL_DIR}/bin/do188" /usr/bin/do188
 
 STUDENT_HOME="$(getent passwd student | cut -d: -f6)"
-run_privileged mkdir -p "${STUDENT_HOME}/DO188/labs" "${STUDENT_HOME}/DO188/solutions" "${STUDENT_HOME}/.do188-lab"
-run_privileged chown -R student:student "${STUDENT_HOME}/DO188" "${STUDENT_HOME}/.do188-lab"
+run_privileged mkdir -p "${STUDENT_HOME}/bin" "${STUDENT_HOME}/DO188/labs" "${STUDENT_HOME}/DO188/solutions" "${STUDENT_HOME}/.do188-lab"
+run_privileged ln -sf "${INSTALL_DIR}/bin/do188" "${STUDENT_HOME}/bin/do188"
+run_privileged chown -R student:student "${STUDENT_HOME}/bin" "${STUDENT_HOME}/DO188" "${STUDENT_HOME}/.do188-lab"
 
 registry_start
 
