@@ -67,12 +67,12 @@ die() {
 }
 
 student_home() {
-    if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
-        getent passwd "${SUDO_USER}" | cut -d: -f6
-    elif [[ "$(id -u)" -ne 0 ]]; then
+    if [[ "$(id -u)" -ne 0 ]]; then
         printf '%s\n' "${HOME}"
+    elif id student >/dev/null 2>&1; then
+        getent passwd student | cut -d: -f6
     else
-        getent passwd student 2>/dev/null | cut -d: -f6 || printf '/home/student\n'
+        printf '/home/student\n'
     fi
 }
 
